@@ -4,11 +4,8 @@ A JavaScript client for the API of [GameTracker.ro](https://www.gametracker.ro):
 
 It needs Node.js 18 or newer, Deno or Bun, has no dependencies and comes with TypeScript types. Do not use it in the browser: everybody would see your token.
 
-From your project:
-
 ```bash
-git clone https://github.com/boyfromhell/gametracker-api.git
-npm install ./gametracker-api/javascript
+npm install gametracker-api
 ```
 
 Create a token on [GameTracker.ro](https://www.gametracker.ro) under **Settings > API Tokens** and keep it out of your repository.

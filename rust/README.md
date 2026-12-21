@@ -3,7 +3,7 @@
 A Rust client for the API of [GameTracker.ro](https://www.gametracker.ro): game servers of Counter-Strike 1.6, CS2, Rust, Minecraft, SA-MP and many other games, with their map, players, rank and votes.
 
 ```bash
-cargo add gametracker-api --git https://github.com/boyfromhell/gametracker-api
+cargo add gametracker-api
 cargo add tokio --features macros,rt-multi-thread
 ```
 
