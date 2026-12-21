@@ -26,7 +26,7 @@ export interface Server {
   /** ISO 8601. */
   last_scan_on: string | null;
   last_online_on: string | null;
-  /** Only when the server was asked for by its id. */
+  /** Not in the lists. */
   reputation?: {
     score: number | null;
     stability: number | null;
@@ -62,10 +62,14 @@ export class GameTrackerError extends Error {
 }
 
 export class GameTracker {
-  constructor(token: string, options?: { baseUrl?: string; timeout?: number });
+  /** Only the lists of servers need a token. */
+  constructor(token?: string | null, options?: { baseUrl?: string; timeout?: number });
   games(): Promise<Game[]>;
+  /** Needs a token. */
   servers(filters?: Filters & { perPage?: number; page?: number }): Promise<ServerPage>;
+  /** Needs a token. */
   allServers(filters?: Filters): AsyncGenerator<Server, void, void>;
   server(id: number): Promise<Server>;
-  findServer(address: string, game: string): Promise<Server | null>;
+  /** Takes `ip:port` or `dns:port`. With a game, only a server of that game counts. */
+  findServer(address: string, game?: string): Promise<Server | null>;
 }

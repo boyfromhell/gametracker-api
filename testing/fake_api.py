@@ -3,13 +3,15 @@
 python3 testing/fake_api.py 8900
 
 Tokens: "good" works, "limited" gets 429, "broken" gets 500, "html" gets a page that is not JSON, others get 401.
+Without a token the games and one server are open, the lists get 401.
 Servers 1 to 250 play cs16, the odd ones are online. Server 2 has a DNS name, server 3 reports almost nothing.
+Server 4 moved here from 192.0.2.254:27015.
 """
 
 import json
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 
 def server(number, details=False):
@@ -38,19 +40,34 @@ def server(number, details=False):
     return data
 
 
+def find(wanted):
+    """The number of the server with this id or address."""
+    wanted = wanted.lower()
+    if wanted == "192.0.2.254:27015":
+        return 4
+    for number in range(1, 251):
+        one = server(number)
+        if wanted in (str(number), one["address"], one["url_slug"].lower()):
+            return number
+    return None
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlparse(self.path)
         query = {name: values[0] for name, values in parse_qs(url.query).items()}
-        token = self.headers.get("Authorization", "").removeprefix("Bearer ")
+        sent = self.headers.get("Authorization")
+        token = (sent or "").removeprefix("Bearer ")
         path = url.path.removeprefix("/api/v1")
+        allowed = token == "good" if sent is not None else path != "/servers"
+        number = find(unquote(path.removeprefix("/servers/"))) if path.startswith("/servers/") else None
         if token == "limited":
             self.answer(429, {"message": "Too Many Attempts."}, {"Retry-After": "7"})
         elif token == "broken":
             self.answer(500, {"message": "Server Error"})
         elif token == "html":
             self.answer(200, "<html>")
-        elif token != "good" or self.headers.get("Accept") != "application/json":
+        elif not allowed or self.headers.get("Accept") != "application/json":
             self.answer(401, {"message": "Unauthenticated."})
         elif path == "/games":
             self.answer(200, {"data": [{"id": 1, "slug": "cs16", "title": "Counter-Strike 1.6"}]})
@@ -70,8 +87,8 @@ class Handler(BaseHTTPRequestHandler):
                 "per_page": size,
                 "total": len(found),
             })
-        elif path.startswith("/servers/") and 1 <= int(path.split("/")[2]) <= 250:
-            self.answer(200, {"data": server(int(path.split("/")[2]), details=True)})
+        elif number:
+            self.answer(200, {"data": server(number, details=True)})
         else:
             self.answer(404, {"message": "Not Found"})
 

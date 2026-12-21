@@ -26,7 +26,7 @@ type Client struct {
 	token string
 }
 
-// New takes a token created under Settings > API Tokens.
+// New takes a token created under Settings > API Tokens. Only the lists of servers need one; leave it empty without.
 func New(token string) *Client {
 	return &Client{
 		BaseURL: "https://www.gametracker.ro",
@@ -92,7 +92,7 @@ type Server struct {
 	} `json:"votes"`
 	LastScanOn   *time.Time `json:"last_scan_on"`
 	LastOnlineOn *time.Time `json:"last_online_on"`
-	// Reputation is there only when the server was asked for by its id.
+	// Reputation is not in the lists.
 	Reputation *struct {
 		Score        *float64 `json:"score"`
 		Stability    *float64 `json:"stability"`
@@ -129,16 +129,20 @@ func (c *Client) Games(ctx context.Context) ([]Game, error) {
 
 // Server gives one server.
 func (c *Client) Server(ctx context.Context, id int64) (*Server, error) {
+	return c.server(ctx, strconv.FormatInt(id, 10))
+}
+
+func (c *Client) server(ctx context.Context, wanted string) (*Server, error) {
 	var answer struct {
 		Data Server `json:"data"`
 	}
-	if err := c.get(ctx, "/servers/"+strconv.FormatInt(id, 10), nil, &answer); err != nil {
+	if err := c.get(ctx, "/servers/"+url.PathEscape(wanted), nil, &answer); err != nil {
 		return nil, err
 	}
 	return &answer.Data, nil
 }
 
-// Servers gives a page of servers, best rank first.
+// Servers gives a page of servers, best rank first. It needs a token.
 func (c *Client) Servers(ctx context.Context, filter Filter) (*Page, error) {
 	query := url.Values{}
 	for name, value := range map[string]string{"game": filter.Game, "country": filter.Country, "map": filter.Map} {
@@ -163,7 +167,7 @@ func (c *Client) Servers(ctx context.Context, filter Filter) (*Page, error) {
 }
 
 // AllServers goes through every server that matches, page after page, asked for as you loop. Each 100 servers take a
-// request. After an error it stops.
+// request. After an error it stops. It needs a token.
 func (c *Client) AllServers(ctx context.Context, filter Filter) iter.Seq2[*Server, error] {
 	return func(yield func(*Server, error) bool) {
 		seen := map[int64]bool{}
@@ -191,19 +195,26 @@ func (c *Client) AllServers(ctx context.Context, filter Filter) iter.Seq2[*Serve
 	}
 }
 
-// FindServer looks for ip:port or dns:port among the servers of a game. Keep the id it finds. Without one the error is
-// ErrNotFound.
+// FindServer gives the server at ip:port or dns:port. One that moved is found by its old address too. With a game, only a
+// server of that game counts; leave it empty for any. Without a server the error is ErrNotFound.
 func (c *Client) FindServer(ctx context.Context, address, game string) (*Server, error) {
 	address = strings.TrimSpace(address)
-	for server, err := range c.AllServers(ctx, Filter{Game: game}) {
-		if err != nil {
-			return nil, err
-		}
-		if strings.EqualFold(server.Address, address) || strings.EqualFold(server.URLSlug, address) {
-			return server, nil
-		}
+	if address == "" {
+		return nil, ErrNotFound
 	}
-	return nil, ErrNotFound
+	server, err := c.server(ctx, address)
+	var failure *Error
+	if errors.As(err, &failure) && failure.Status == http.StatusNotFound {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	// The API takes an id here too, which is not an address.
+	if strconv.FormatInt(server.ID, 10) == address || game != "" && server.Game.Slug != game {
+		return nil, ErrNotFound
+	}
+	return server, nil
 }
 
 // ServerURL is the page of a server on GameTracker.
@@ -212,9 +223,6 @@ func (c *Client) ServerURL(server *Server) string {
 }
 
 func (c *Client) get(ctx context.Context, path string, query url.Values, answer any) error {
-	if c.token == "" {
-		return errors.New("gametracker: a token is required, create one under Settings > API Tokens")
-	}
 	address := strings.TrimRight(c.BaseURL, "/") + "/api/v1" + path
 	if len(query) > 0 {
 		address += "?" + query.Encode()
@@ -224,7 +232,9 @@ func (c *Client) get(ctx context.Context, path string, query url.Values, answer 
 		return fmt.Errorf("gametracker: %w", err)
 	}
 	request.Header.Set("Accept", "application/json")
-	request.Header.Set("Authorization", "Bearer "+c.token)
+	if c.token != "" {
+		request.Header.Set("Authorization", "Bearer "+c.token)
+	}
 	request.Header.Set("User-Agent", "gametracker-api-go")
 	response, err := c.HTTP.Do(request)
 	if err != nil {

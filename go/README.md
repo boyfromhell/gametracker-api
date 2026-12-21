@@ -8,7 +8,15 @@ It needs Go 1.23 or newer and only the standard library.
 go get github.com/boyfromhell/gametracker-api/go
 ```
 
-Create a token on [GameTracker.ro](https://www.gametracker.ro) under **Settings > API Tokens** and keep it out of your repository.
+The games and single servers need no account. For the lists of servers, create a token on [GameTracker.ro](https://www.gametracker.ro) under **Settings > API Tokens** and keep it out of your repository.
+
+```go
+client := gametracker.New("") // no token
+
+server, err := client.FindServer(ctx, "1.2.3.4:27015", "") // or its DNS name; ErrNotFound when it is not on GameTracker
+```
+
+The lists:
 
 ```go
 package main
@@ -41,9 +49,9 @@ func main() {
 }
 ```
 
-`AllServers` loops over every server, `Server` gives one by its id, `FindServer` one by its address, or `ErrNotFound`, and `ServerURL` its page on GameTracker.
+`AllServers` loops over every server, `Server` gives one by its id and `ServerURL` its page on GameTracker.
 
-The API takes 60 requests per minute from one address and checks a server every 5 or 10 minutes, so keep the answers for at least a minute. Finding a server by its address reads the whole list of the game: do it once and keep the id. The API is described on [gametracker.ro/api](https://www.gametracker.ro/api).
+The API takes 60 requests per minute from one address and checks a server every 5 or 10 minutes, so keep the answers for at least a minute. The API is described on [gametracker.ro/api](https://www.gametracker.ro/api).
 
 ## License
 

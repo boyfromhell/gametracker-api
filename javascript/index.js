@@ -18,11 +18,9 @@ export class GameTracker {
   #baseUrl;
   #timeout;
 
+  /** Only the lists of servers need a token, created under Settings > API Tokens. */
   constructor(token, { baseUrl = 'https://www.gametracker.ro', timeout = 10_000 } = {}) {
-    if (!token?.trim()) {
-      throw new TypeError('A GameTracker API token is required. Create one under Settings > API Tokens.');
-    }
-    this.#token = token.trim();
+    this.#token = token?.trim();
     this.#baseUrl = baseUrl.replace(/\/+$/, '');
     this.#timeout = timeout;
   }
@@ -31,7 +29,7 @@ export class GameTracker {
     return (await this.#get('/games')).data;
   }
 
-  /** A page of servers, best rank first. */
+  /** A page of servers, best rank first. Needs a token. */
   async servers({ game, country, map, online, perPage, page } = {}) {
     const answer = await this.#get('/servers', { game, country, map, online, per_page: perPage, page });
     return {
@@ -42,7 +40,7 @@ export class GameTracker {
     };
   }
 
-  /** Every server that matches, page after page, asked for as you loop. Each 100 servers take a request. */
+  /** Every server that matches, page after page, asked for as you loop. Each 100 servers take a request. Needs a token. */
   async *allServers(filters = {}) {
     const seen = new Set();
     for (let page = 1, lastPage = 1; page <= lastPage; page++) {
@@ -62,15 +60,25 @@ export class GameTracker {
     return this.#withUrl((await this.#get(`/servers/${Number(id)}`)).data);
   }
 
-  /** Looks for `ip:port` or `dns:port` among the servers of a game, or gives null. Keep the id it finds. */
+  /**
+   * The server at `ip:port` or `dns:port`, or null when it is not on GameTracker. One that moved is found by its old
+   * address too. With a game, only a server of that game counts.
+   */
   async findServer(address, game) {
-    const wanted = address.trim().toLowerCase();
-    for await (const server of this.allServers({ game })) {
-      if (server.address.toLowerCase() === wanted || server.url_slug.toLowerCase() === wanted) {
-        return server;
-      }
+    const wanted = address.trim();
+    if (!wanted) {
+      return null;
     }
-    return null;
+    try {
+      const { data } = await this.#get(`/servers/${encodeURIComponent(wanted).replaceAll('%3A', ':')}`);
+      // The API takes an id here too, which is not an address.
+      return String(data.id) === wanted || (game && data.game.slug !== game) ? null : this.#withUrl(data);
+    } catch (error) {
+      if (error.status === 404) {
+        return null;
+      }
+      throw error;
+    }
   }
 
   #withUrl(server) {
@@ -85,11 +93,15 @@ export class GameTracker {
         url.searchParams.set(name, String(value));
       }
     }
+    const headers = { Accept: 'application/json' };
+    if (this.#token) {
+      headers.Authorization = `Bearer ${this.#token}`;
+    }
     let response;
     let body;
     try {
       response = await fetch(url, {
-        headers: { Accept: 'application/json', Authorization: `Bearer ${this.#token}` },
+        headers,
         signal: AbortSignal.timeout(this.#timeout),
       });
       body = await response.text();

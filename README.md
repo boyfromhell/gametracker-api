@@ -18,17 +18,16 @@ Each folder has its own README with how to install and use it. All of them can:
 
 - list the games
 - list servers by game, country, map and online status, a page at a time or all of them
-- give one server by its id, with its reputation
-- find a server by `ip:port` or DNS name
+- give one server by `ip:port`, DNS name or id, with its reputation
 - tell a wrong token, a missing server and too many requests apart
 
 ## Token
 
-Log in on [GameTracker.ro](https://www.gametracker.ro) and create one under **Settings > API Tokens**. Keep it on your server, in an environment variable: not in your repository, and not in code that runs in the browser.
+You need none for the games and for single servers. For the lists of servers, log in on [GameTracker.ro](https://www.gametracker.ro) and create one under **Settings > API Tokens**. Keep it on your server, in an environment variable: not in your repository, and not in code that runs in the browser.
 
 ## Limits
 
-The API takes 60 requests per minute from one address. A server is checked every 5 or 10 minutes, so keep the answers in a cache for at least a minute. Finding a server by its address reads the whole list of the game: do it once and keep the id.
+The API takes 60 requests per minute from one address. A server is checked every 5 or 10 minutes, so keep the answers in a cache for at least a minute.
 
 The API itself is described on [gametracker.ro/api](https://www.gametracker.ro/api).
 

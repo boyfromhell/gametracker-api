@@ -18,7 +18,7 @@ public sealed record Reputation(double? Score, double? Stability, double? Redire
 /// <param name="Address"><c>ip:port</c>, or the guild id of a Discord server.</param>
 /// <param name="Players">Without the bots the server declares, which are counted apart.</param>
 /// <param name="Ranking">The position among the servers of the same game.</param>
-/// <param name="Reputation">Only when the server was asked for by its id.</param>
+/// <param name="Reputation">Not in the lists.</param>
 public sealed record Server(
     long Id,
     string? Hostname,

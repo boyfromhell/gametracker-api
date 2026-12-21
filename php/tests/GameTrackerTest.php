@@ -90,13 +90,22 @@ final class GameTrackerTest extends TestCase
         self::assertCount(3, $transport->requests);
     }
 
-    public function test_it_finds_a_server_and_stops_there(): void
+    public function test_it_finds_a_server_with_one_request(): void
     {
-        $transport = new FakeTransport(self::page([1], 1, 3), self::page([2], 2, 3));
+        $find = function (string $address, ?string $game = null, ?Response $response = null): array {
+            $transport = new FakeTransport($response ?? FakeTransport::json(['data' => self::server(2)]));
 
-        self::assertSame(2, $this->api($transport)->findServer(' 192.0.2.2:27015', 'cs16')?->id);
-        self::assertCount(2, $transport->requests);
-        self::assertNull($this->api(new FakeTransport(self::page([1], 1, 1)))->findServer('192.0.2.9:27015', 'cs16'));
+            return [$this->api($transport)->findServer($address, $game)?->id, array_column($transport->requests, 'url')];
+        };
+
+        $url = 'https://www.gametracker.ro/api/v1/servers/192.0.2.2:27015';
+        self::assertSame([2, [$url]], $find(' 192.0.2.2:27015', 'cs16'));
+        self::assertSame([2, [$url]], $find('192.0.2.2:27015'));
+        self::assertSame([null, [$url]], $find('192.0.2.2:27015', 'cs2'));
+        self::assertSame([null, [$url]], $find('192.0.2.2:27015', null, new Response(404, '{}')));
+        self::assertNull($find('2')[0], 'An id is not an address.');
+        self::assertSame([null, []], $find(' '));
+        self::assertSame(['https://www.gametracker.ro/api/v1/servers/..%2Fgames'], $find('../games')[1]);
     }
 
     /** @param class-string<ApiException> $exception */
@@ -146,11 +155,15 @@ final class GameTrackerTest extends TestCase
         (new GameTracker('secret', transport: new CurlTransport(2), baseUrl: 'http://127.0.0.1:1'))->games();
     }
 
-    public function test_it_needs_a_token(): void
+    public function test_it_works_without_a_token(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
+        $transport = new FakeTransport(FakeTransport::json(['data' => []]), FakeTransport::json(['data' => []]));
 
-        new GameTracker(' ');
+        (new GameTracker(transport: $transport))->games();
+        (new GameTracker(' ', transport: $transport))->games();
+
+        self::assertArrayNotHasKey('Authorization', $transport->requests[0]['headers']);
+        self::assertArrayNotHasKey('Authorization', $transport->requests[1]['headers']);
     }
 
     private function api(FakeTransport $transport): GameTracker

@@ -3,7 +3,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>ro.gametracker</groupId>
   <artifactId>gametracker-api</artifactId>
-  <version>1.0.0</version>
+  <version>1.1.0</version>
   <name>GameTracker API</name>
   <description>Client for the GameTracker.ro API: game servers with their map, players, rank and votes.</description>
   <url>https://www.gametracker.ro</url>

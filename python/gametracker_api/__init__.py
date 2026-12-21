@@ -60,7 +60,7 @@ class Server:
     """The position among the servers of the same game."""
     votes: int
     reputation: float | None
-    """From 0 to 100; only when the server was asked for by its id."""
+    """From 0 to 100; not in the lists."""
     last_scan_at: datetime | None
     last_online_at: datetime | None
     url: str
@@ -84,12 +84,10 @@ class ServerPage:
 
 
 class GameTracker:
-    """Create the token under Settings > API Tokens."""
+    """Only the lists of servers need a token, created under Settings > API Tokens."""
 
-    def __init__(self, token: str, *, base_url: str = "https://www.gametracker.ro", timeout: float = 10) -> None:
-        if not token or not token.strip():
-            raise ValueError("A GameTracker API token is required. Create one under Settings > API Tokens.")
-        self._token = token.strip()
+    def __init__(self, token: str | None = None, *, base_url: str = "https://www.gametracker.ro", timeout: float = 10) -> None:
+        self._token = (token or "").strip()
         self._base_url = base_url.rstrip("/")
         self._timeout = timeout
 
@@ -109,7 +107,7 @@ class GameTracker:
         per_page: int = 25,
         page: int = 1,
     ) -> ServerPage:
-        """A page of servers, best rank first. `per_page` is at most 100."""
+        """A page of servers, best rank first. `per_page` is at most 100. Needs a token."""
         answer = self._get("/servers", {
             "game": game,
             "country": country,
@@ -129,7 +127,10 @@ class GameTracker:
         map: str | None = None,
         online: bool | None = None,
     ) -> Iterator[Server]:
-        """Every server that matches, page after page, asked for as you loop. Each 100 servers take a request."""
+        """Every server that matches, page after page, asked for as you loop.
+
+        Each 100 servers take a request. Needs a token.
+        """
         seen: set[int] = set()
         number = last = 1
         while number <= last:
@@ -143,13 +144,24 @@ class GameTracker:
                     yield server
             number, last = number + 1, page.last_page
 
-    def find_server(self, address: str, game: str) -> Server | None:
-        """Looks for `ip:port` or `dns:port` among the servers of a game. Keep the id it finds."""
-        address = address.strip().lower()
-        for server in self.all_servers(game=game):
-            if address in (server.address.lower(), server.raw["url_slug"].lower()):
-                return server
-        return None
+    def find_server(self, address: str, game: str | None = None) -> Server | None:
+        """The server at `ip:port` or `dns:port`, or None when it is not on GameTracker.
+
+        One that moved is found by its old address too. With a game, only a server of that game counts.
+        """
+        address = address.strip()
+        if not address:
+            return None
+        try:
+            data = self._get(f"/servers/{quote(address, safe=':')}")["data"]
+        except GameTrackerError as error:
+            if error.status == 404:
+                return None
+            raise
+        # The API takes an id here too, which is not an address.
+        if str(data["id"]) == address or (game is not None and data["game"]["slug"] != game):
+            return None
+        return self._server(data)
 
     def _server(self, data: dict[str, Any]) -> Server:
         return Server(
@@ -180,11 +192,10 @@ class GameTracker:
     def _get(self, path: str, query: dict[str, Any] | None = None) -> dict[str, Any]:
         query = {name: value for name, value in (query or {}).items() if value is not None}
         url = f"{self._base_url}/api/v1{path}" + (f"?{urlencode(query)}" if query else "")
-        request = Request(url, headers={
-            "Accept": "application/json",
-            "Authorization": f"Bearer {self._token}",
-            "User-Agent": "gametracker-api-python",
-        })
+        headers = {"Accept": "application/json", "User-Agent": "gametracker-api-python"}
+        if self._token:
+            headers["Authorization"] = f"Bearer {self._token}"
+        request = Request(url, headers=headers)
         try:
             with urlopen(request, timeout=self._timeout) as response:
                 status, body = response.status, response.read()

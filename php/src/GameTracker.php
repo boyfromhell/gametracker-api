@@ -21,19 +21,16 @@ final class GameTracker
     private readonly Transport $transport;
 
     /**
-     * @param string $token Created under Settings > API Tokens.
+     * @param string $token Only the lists of servers need one, created under Settings > API Tokens.
      * @param bool $waitWhenLimited Sleeps until the API takes requests again instead of throwing. For commands and
      *     queues, not for web pages.
      */
     public function __construct(
-        #[\SensitiveParameter] private readonly string $token,
+        #[\SensitiveParameter] private readonly string $token = '',
         private readonly bool $waitWhenLimited = false,
         ?Transport $transport = null,
         string $baseUrl = 'https://www.gametracker.ro',
     ) {
-        if (trim($token) === '') {
-            throw new \InvalidArgumentException('A GameTracker API token is required. Create one under Settings > API Tokens.');
-        }
         $this->transport = $transport ?? new CurlTransport();
         $this->baseUrl = rtrim($baseUrl, '/');
     }
@@ -51,7 +48,7 @@ final class GameTracker
     }
 
     /**
-     * A page of servers, best rank first.
+     * A page of servers, best rank first. Needs a token.
      *
      * @param string|null $game A slug, like `cs16`.
      * @param string|null $country Two letters, like `RO`.
@@ -84,7 +81,7 @@ final class GameTracker
     }
 
     /**
-     * Every server that matches, page after page, asked for as you loop. Each 100 servers take a request.
+     * Every server that matches, page after page, asked for as you loop. Each 100 servers take a request. Needs a token.
      *
      * @return \Generator<int, Server>
      */
@@ -109,19 +106,28 @@ final class GameTracker
     }
 
     /**
-     * Looks for `ip:port` or `dns:port` among the servers of a game. It can take many requests, so keep the id it finds
-     * and use `server()` afterwards.
+     * The server at `ip:port` or `dns:port`, or null when it is not on GameTracker. One that moved is found by its old
+     * address too.
+     *
+     * @param string|null $game A slug, like `cs16`, to take only a server of this game.
      */
-    public function findServer(string $address, string $game): ?Server
+    public function findServer(string $address, ?string $game = null): ?Server
     {
-        $address = strtolower(trim($address));
-        foreach ($this->allServers($game) as $server) {
-            if ($address === strtolower($server->address) || $address === strtolower((string) $server->raw['url_slug'])) {
-                return $server;
-            }
+        $address = trim($address);
+        if ($address === '') {
+            return null;
+        }
+        try {
+            $data = $this->get('/servers/' . str_replace('%3A', ':', rawurlencode($address)))['data'];
+        } catch (NotFoundException) {
+            return null;
+        }
+        // The API takes an id here too, which is not an address.
+        if ((string) $data['id'] === $address || ($game !== null && $data['game']['slug'] !== $game)) {
+            return null;
         }
 
-        return null;
+        return Server::fromArray($data, $this->baseUrl);
     }
 
     /**
@@ -134,9 +140,11 @@ final class GameTracker
         $url = $this->baseUrl . '/api/v1' . $path . ($query === '' ? '' : "?$query");
         $headers = [
             'Accept' => 'application/json',
-            'Authorization' => "Bearer {$this->token}",
             'User-Agent' => 'gametracker-api-php',
         ];
+        if (trim($this->token) !== '') {
+            $headers['Authorization'] = 'Bearer ' . trim($this->token);
+        }
         $response = $this->transport->get($url, $headers);
         if ($response->status === 429 && $this->waitWhenLimited) {
             sleep($response->retryAfter ?? 60);

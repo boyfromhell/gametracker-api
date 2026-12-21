@@ -11,7 +11,7 @@ final class Server implements \JsonSerializable
      * @param string $address `ip:port`, or the guild id of a Discord server.
      * @param int $players Without the bots the server declares.
      * @param int|null $rank The position among the servers of the same game.
-     * @param float|null $reputation From 0 to 100; only when the server was asked for by its id.
+     * @param float|null $reputation From 0 to 100; not in the lists.
      * @param string $url The page of the server on GameTracker.
      * @param array<string, mixed> $raw The answer as it came.
      */

@@ -27,7 +27,9 @@ const MAX_PER_PAGE: u32 = 100;
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
-    #[error("a GameTracker API token is required, create one under Settings > API Tokens")]
+    #[error(
+        "the lists of servers need a GameTracker API token, create one under Settings > API Tokens"
+    )]
     NoToken,
     #[error("the API token is missing, wrong or revoked")]
     Unauthorized,
@@ -89,7 +91,7 @@ pub struct Server {
     /// ISO 8601, like the next one.
     pub last_scan_on: Option<String>,
     pub last_online_on: Option<String>,
-    /// Only when the server was asked for by its id.
+    /// Not in the lists.
     pub reputation: Option<Reputation>,
 }
 
@@ -175,19 +177,15 @@ struct Data<T> {
 }
 
 impl Client {
-    /// Takes a token created under Settings > API Tokens.
+    /// Takes a token created under Settings > API Tokens. Only the lists of servers need one; leave it empty without.
     pub fn new(token: impl AsRef<str>) -> Result<Self, Error> {
-        let token = token.as_ref().trim();
-        if token.is_empty() {
-            return Err(Error::NoToken);
-        }
         let http = reqwest::Client::builder()
             .timeout(Duration::from_secs(10))
             .user_agent("gametracker-api-rust")
             .build()?;
         Ok(Self {
             http,
-            token: token.to_owned(),
+            token: token.as_ref().trim().to_owned(),
             base_url: "https://www.gametracker.ro".to_owned(),
         })
     }
@@ -213,88 +211,71 @@ impl Client {
             .data)
     }
 
-    /// A page of servers, best rank first.
+    /// A page of servers, best rank first. Needs a token.
     pub async fn servers(&self, filter: &Filter) -> Result<Page, Error> {
+        if self.token.is_empty() {
+            return Err(Error::NoToken);
+        }
         self.get("/servers", filter).await
     }
 
-    /// Every server that matches. Each 100 servers take a request.
+    /// Every server that matches. Each 100 servers take a request. Needs a token.
     pub async fn all_servers(&self, filter: &Filter) -> Result<Vec<Server>, Error> {
-        let mut servers = Vec::new();
-        self.each_page(filter, |page| {
-            servers.extend(page);
-            None::<()>
-        })
-        .await?;
-        // Ranks move while the pages are read, so a server can show up twice.
-        let mut seen = HashSet::new();
-        servers.retain(|server: &Server| seen.insert(server.id));
-        Ok(servers)
-    }
-
-    /// Looks for `ip:port` or `dns:port` among the servers of a game. Keep the id it finds.
-    pub async fn find_server(&self, address: &str, game: &str) -> Result<Option<Server>, Error> {
-        let address = address.trim();
-        let filter = Filter {
-            game: Some(game.to_owned()),
-            ..Filter::default()
-        };
-        self.each_page(&filter, |page| {
-            page.into_iter().find(|server| {
-                server.address.eq_ignore_ascii_case(address)
-                    || server.url_slug.eq_ignore_ascii_case(address)
-            })
-        })
-        .await
-    }
-
-    /// The page of a server on GameTracker.
-    pub fn server_url(&self, server: &Server) -> String {
-        let mut url = format!("{}/server/", self.base_url);
-        for byte in server.url_slug.bytes() {
-            if byte.is_ascii_alphanumeric() || b"-._~:".contains(&byte) {
-                url.push(byte as char);
-            } else {
-                url.push_str(&format!("%{byte:02X}"));
-            }
-        }
-        url
-    }
-
-    /// Goes on until `visit` gives something or the pages end.
-    async fn each_page<T>(
-        &self,
-        filter: &Filter,
-        mut visit: impl FnMut(Vec<Server>) -> Option<T>,
-    ) -> Result<Option<T>, Error> {
         let mut filter = Filter {
             per_page: Some(MAX_PER_PAGE),
             ..filter.clone()
         };
-        let mut number = 1;
-        loop {
+        let mut servers = Vec::new();
+        // Ranks move while the pages are read, so a server can show up twice.
+        let mut seen = HashSet::new();
+        for number in 1.. {
             filter.page = Some(number);
             let page = self.servers(&filter).await?;
-            let last_page = page.last_page;
-            if let Some(found) = visit(page.servers) {
-                return Ok(Some(found));
+            servers.extend(
+                page.servers
+                    .into_iter()
+                    .filter(|server| seen.insert(server.id)),
+            );
+            if number >= page.last_page {
+                break;
             }
-            if number >= last_page {
-                return Ok(None);
-            }
-            number += 1;
+        }
+        Ok(servers)
+    }
+
+    /// The server at `ip:port` or `dns:port`. One that moved is found by its old address too. With a `game`, only a server
+    /// of that game counts; leave it empty for any.
+    pub async fn find_server(&self, address: &str, game: &str) -> Result<Option<Server>, Error> {
+        let address = address.trim();
+        if address.is_empty() {
+            return Ok(None);
+        }
+        let path = format!("/servers/{}", escape(address));
+        match self.get::<Data<Server>>(&path, &Filter::default()).await {
+            // The API takes an id here too, which is not an address.
+            Ok(Data { data }) => Ok((data.id.to_string() != address
+                && (game.is_empty() || data.game.slug.as_deref() == Some(game)))
+            .then_some(data)),
+            Err(Error::NotFound) => Ok(None),
+            Err(error) => Err(error),
         }
     }
 
+    /// The page of a server on GameTracker.
+    pub fn server_url(&self, server: &Server) -> String {
+        format!("{}/server/{}", self.base_url, escape(&server.url_slug))
+    }
+
     async fn get<T: DeserializeOwned>(&self, path: &str, filter: &Filter) -> Result<T, Error> {
-        let response = self
+        let mut request = self
             .http
             .get(format!("{}/api/v1{path}", self.base_url))
             .query(filter)
-            .header(ACCEPT, "application/json")
-            .bearer_auth(&self.token)
-            .send()
-            .await?;
+            .header(ACCEPT, "application/json");
+        if !self.token.is_empty() {
+            request = request.bearer_auth(&self.token);
+        }
+        let response = request.send().await?;
         match response.status() {
             StatusCode::OK => Ok(serde_json::from_slice(&response.bytes().await?)?),
             StatusCode::UNAUTHORIZED => Err(Error::Unauthorized),
@@ -311,4 +292,16 @@ impl Client {
             status => Err(Error::Status(status.as_u16())),
         }
     }
+}
+
+fn escape(text: &str) -> String {
+    let mut escaped = String::new();
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~:".contains(&byte) {
+            escaped.push(byte as char);
+        } else {
+            escaped.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    escaped
 }

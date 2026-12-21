@@ -30,7 +30,20 @@ class GameTrackerTest(unittest.TestCase):
     def test_finding_by_address(self):
         server = self.api.find_server(" play.example.com:27015", "cs16")
         self.assertEqual((2, f"{URL}/server/Play.Example.com:27015"), (server.id, server.url))
-        self.assertIsNone(self.api.find_server("192.0.2.251:27015", "cs16"))
+        self.assertEqual(88.4, server.reputation)
+        for wanted in [("192.0.2.251:27015", "cs16"), ("192.0.2.2:27015", "cs2"), ("2",), (" ",), ("../games",)]:
+            with self.subTest(wanted):
+                self.assertIsNone(self.api.find_server(*wanted))
+
+    def test_without_a_token(self):
+        api = GameTracker(base_url=URL)
+        self.assertEqual(1, len(api.games()))
+        self.assertEqual(1, api.find_server("192.0.2.1:27015").id)
+        self.assertEqual(4, api.find_server("192.0.2.254:27015").id)
+        for token in (None, " "):
+            with self.assertRaises(GameTrackerError) as caught:
+                GameTracker(token, base_url=URL).servers()
+            self.assertEqual(401, caught.exception.status)
 
     def test_failures(self):
         with self.assertRaises(GameTrackerError) as caught:
@@ -43,8 +56,9 @@ class GameTrackerTest(unittest.TestCase):
         with self.assertRaises(GameTrackerError) as caught:
             GameTracker("good", base_url="http://127.0.0.1:1").games()
         self.assertEqual(0, caught.exception.status)
-        with self.assertRaises(ValueError):
-            GameTracker(" ")
+        with self.assertRaises(GameTrackerError) as caught:
+            GameTracker("bad", base_url=URL).find_server("192.0.2.1:27015")
+        self.assertEqual(401, caught.exception.status)
 
 
 if __name__ == "__main__":

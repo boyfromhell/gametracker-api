@@ -74,13 +74,28 @@ async fn finding_by_address() {
             .server_url(&server)
             .ends_with("/server/Play.Example.com:27015")
     );
-    assert!(
-        client
-            .find_server("192.0.2.251:27015", "cs16")
-            .await
-            .unwrap()
-            .is_none()
-    );
+    assert_eq!(server.reputation.unwrap().score, Some(88.4));
+    for (address, game) in [
+        ("192.0.2.251:27015", "cs16"),
+        ("192.0.2.2:27015", "cs2"),
+        ("2", ""),
+        (" ", ""),
+        ("../games", ""),
+    ] {
+        let found = client.find_server(address, game).await.unwrap();
+        assert!(found.is_none(), "{address}");
+    }
+}
+
+#[tokio::test]
+async fn without_a_token() {
+    let client = client(" ");
+    assert_eq!(client.games().await.unwrap().len(), 1);
+    for (address, id) in [("192.0.2.1:27015", 1), ("192.0.2.254:27015", 4)] {
+        let server = client.find_server(address, "").await.unwrap().unwrap();
+        assert_eq!(server.id, id);
+    }
+    assert!(matches!(client.servers(&cs16()).await, Err(Error::NoToken)));
 }
 
 #[tokio::test]
@@ -110,6 +125,9 @@ async fn failures() {
         unreachable.games().await,
         Err(Error::Connection(_))
     ));
-    assert!(matches!(Client::new(" "), Err(Error::NoToken)));
+    assert!(matches!(
+        client("bad").find_server("192.0.2.1:27015", "").await,
+        Err(Error::Unauthorized)
+    ));
     assert!(!format!("{:?}", client("secret-token")).contains("secret-token"));
 }

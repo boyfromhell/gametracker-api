@@ -7,7 +7,7 @@ import java.time.OffsetDateTime;
  * A game server. What a server does not report is null.
  *
  * @param address {@code ip:port}, or the guild id of a Discord server
- * @param reputation only when the server was asked for by its id
+ * @param reputation not in the lists
  */
 public record Server(
         long id,

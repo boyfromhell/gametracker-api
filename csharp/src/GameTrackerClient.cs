@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -16,11 +17,10 @@ public sealed class GameTrackerClient
     private readonly string _token;
     private readonly string _baseUrl;
 
-    /// <param name="token">Created under Settings > API Tokens.</param>
-    public GameTrackerClient(string token, HttpClient? http = null, string baseUrl = "https://www.gametracker.ro")
+    /// <param name="token">Only the lists of servers need one, created under Settings > API Tokens.</param>
+    public GameTrackerClient(string? token = null, HttpClient? http = null, string baseUrl = "https://www.gametracker.ro")
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(token);
-        _token = token.Trim();
+        _token = token?.Trim() ?? "";
         _http = http ?? SharedHttp;
         _baseUrl = baseUrl.TrimEnd('/');
     }
@@ -31,7 +31,7 @@ public sealed class GameTrackerClient
     public async Task<Server> GetServerAsync(long id, CancellationToken cancellation = default) =>
         (await GetAsync<Data<Server>>($"/servers/{id}", cancellation).ConfigureAwait(false)).Content;
 
-    /// <summary>A page of servers, best rank first.</summary>
+    /// <summary>A page of servers, best rank first. Needs a token.</summary>
     /// <param name="perPage">At most 100.</param>
     public async Task<ServerPage> GetServersAsync(
         ServerFilter? filter = null, int perPage = 25, int page = 1, CancellationToken cancellation = default)
@@ -55,6 +55,7 @@ public sealed class GameTrackerClient
 
     /// <summary>
     /// Every server that matches, page after page, asked for as you loop. Each 100 servers take a request.
+    /// Needs a token.
     /// </summary>
     public async IAsyncEnumerable<Server> GetAllServersAsync(
         ServerFilter? filter = null, [EnumeratorCancellation] CancellationToken cancellation = default)
@@ -73,32 +74,47 @@ public sealed class GameTrackerClient
     }
 
     /// <summary>
-    /// Looks for <c>ip:port</c> or <c>dns:port</c> among the servers of a game, or gives null. Keep the id it finds.
+    /// The server at <c>ip:port</c> or <c>dns:port</c>, or null when it is not on GameTracker. One that moved is found by
+    /// its old address too.
     /// </summary>
-    public async Task<Server?> FindServerAsync(string address, string game, CancellationToken cancellation = default)
+    /// <param name="game">A slug, like <c>cs16</c>, to take only a server of this game.</param>
+    public async Task<Server?> FindServerAsync(
+        string address, string? game = null, CancellationToken cancellation = default)
     {
         address = address.Trim();
-        await foreach (var server in GetAllServersAsync(new ServerFilter(game), cancellation).ConfigureAwait(false))
+        if (address.Length == 0)
         {
-            if (address.Equals(server.Address, StringComparison.OrdinalIgnoreCase)
-                || address.Equals(server.UrlSlug, StringComparison.OrdinalIgnoreCase))
-            {
-                return server;
-            }
+            return null;
         }
-        return null;
+        try
+        {
+            var server = (await GetAsync<Data<Server>>($"/servers/{Escape(address)}", cancellation).ConfigureAwait(false)).Content;
+            // The API takes an id here too, which is not an address.
+            return server.Id.ToString(CultureInfo.InvariantCulture) == address || (game is not null && server.Game.Slug != game)
+                ? null
+                : server;
+        }
+        catch (GameTrackerException exception) when (exception.Status == 404)
+        {
+            return null;
+        }
     }
 
     /// <summary>The page of a server on GameTracker.</summary>
     public string GetServerUrl(Server server) =>
-        $"{_baseUrl}/server/{Uri.EscapeDataString(server.UrlSlug).Replace("%3A", ":")}";
+        $"{_baseUrl}/server/{Escape(server.UrlSlug)}";
+
+    private static string Escape(string text) => Uri.EscapeDataString(text).Replace("%3A", ":");
 
     private async Task<T> GetAsync<T>(string path, CancellationToken cancellation) where T : class
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, $"{_baseUrl}/api/v1{path}");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
+        if (_token.Length > 0)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
+        }
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        request.Headers.UserAgent.Add(new ProductInfoHeaderValue("gametracker-api-csharp", "1.0"));
+        request.Headers.UserAgent.Add(new ProductInfoHeaderValue("gametracker-api-csharp", "1.1"));
         int status;
         string body;
         TimeSpan? wait;

@@ -20,7 +20,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Predicate;
 
 /**
  * The <a href="https://www.gametracker.ro/api">GameTracker.ro API</a>. Every method waits for the answer, so on a game
@@ -37,17 +36,18 @@ public final class GameTracker {
     private final String token;
     private final String baseUrl;
 
+    /** Without a token, which only the lists of servers need. */
+    public GameTracker() {
+        this(null);
+    }
+
     /** @param token created under Settings > API Tokens */
     public GameTracker(String token) {
         this(token, "https://www.gametracker.ro");
     }
 
     public GameTracker(String token, String baseUrl) {
-        if (token == null || token.isBlank()) {
-            throw new IllegalArgumentException(
-                    "A GameTracker API token is required. Create one under Settings > API Tokens.");
-        }
-        this.token = token.strip();
+        this.token = token == null ? "" : token.strip();
         this.baseUrl = baseUrl.replaceAll("/+$", "");
     }
 
@@ -56,11 +56,11 @@ public final class GameTracker {
     }
 
     public Server server(long id) {
-        return this.<Data<Server>>get("/servers/" + id, new TypeToken<Data<Server>>() { }.getType()).data();
+        return one(Long.toString(id));
     }
 
     /**
-     * A page of servers, best rank first.
+     * A page of servers, best rank first. Needs a token.
      *
      * @param perPage at most 100
      */
@@ -73,25 +73,48 @@ public final class GameTracker {
         return get(path.toString(), ServerPage.class);
     }
 
-    /** Every server that matches. Each 100 servers take a request. */
+    /** Every server that matches. Each 100 servers take a request. Needs a token. */
     public List<Server> allServers(ServerFilter filter) {
         Set<Long> seen = new HashSet<>();
         List<Server> servers = new ArrayList<>();
-        search(filter, server -> {
-            // Ranks move while the pages are read, so a server can show up twice.
-            if (seen.add(server.id())) {
-                servers.add(server);
+        for (int number = 1, last = 1; number <= last; number++) {
+            ServerPage page = servers(filter, MAX_PER_PAGE, number);
+            last = page.lastPage();
+            for (Server server : page.servers()) {
+                // Ranks move while the pages are read, so a server can show up twice.
+                if (seen.add(server.id())) {
+                    servers.add(server);
+                }
             }
-            return false;
-        });
+        }
         return servers;
     }
 
-    /** Looks for {@code ip:port} or {@code dns:port} among the servers of a game. Keep the id it finds. */
+    /**
+     * The server at {@code ip:port} or {@code dns:port}, or nothing when it is not on GameTracker. One that moved is found
+     * by its old address too.
+     */
+    public Optional<Server> findServer(String address) {
+        return findServer(address, null);
+    }
+
+    /** Takes only a server of this game, like {@code cs16}. */
     public Optional<Server> findServer(String address, String game) {
         String wanted = address.strip();
-        return search(ServerFilter.game(game),
-                server -> wanted.equalsIgnoreCase(server.address()) || wanted.equalsIgnoreCase(server.urlSlug()));
+        if (wanted.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            // The API takes an id here too, which is not an address.
+            return Optional.of(one(wanted))
+                    .filter(server -> !wanted.equals(Long.toString(server.id())))
+                    .filter(server -> game == null || game.equals(server.game().slug()));
+        } catch (GameTrackerException exception) {
+            if (exception.status() == 404) {
+                return Optional.empty();
+            }
+            throw exception;
+        }
     }
 
     /** The page of a server on GameTracker. */
@@ -99,17 +122,9 @@ public final class GameTracker {
         return baseUrl + "/server/" + encode(server.urlSlug()).replace("%3A", ":");
     }
 
-    private Optional<Server> search(ServerFilter filter, Predicate<Server> isWanted) {
-        for (int number = 1, last = 1; number <= last; number++) {
-            ServerPage page = servers(filter, MAX_PER_PAGE, number);
-            last = page.lastPage();
-            for (Server server : page.servers()) {
-                if (isWanted.test(server)) {
-                    return Optional.of(server);
-                }
-            }
-        }
-        return Optional.empty();
+    private Server one(String server) {
+        String path = "/servers/" + encode(server).replace("%3A", ":");
+        return this.<Data<Server>>get(path, new TypeToken<Data<Server>>() { }.getType()).data();
     }
 
     private static void add(StringBuilder path, String name, Object value) {
@@ -123,15 +138,16 @@ public final class GameTracker {
     }
 
     private <T> T get(String path, Type type) {
-        HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + "/api/v1" + path))
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(baseUrl + "/api/v1" + path))
                 .timeout(Duration.ofSeconds(10))
                 .header("Accept", "application/json")
-                .header("Authorization", "Bearer " + token)
-                .header("User-Agent", "gametracker-api-java")
-                .build();
+                .header("User-Agent", "gametracker-api-java");
+        if (!token.isEmpty()) {
+            request.header("Authorization", "Bearer " + token);
+        }
         HttpResponse<String> response;
         try {
-            response = http.send(request, HttpResponse.BodyHandlers.ofString());
+            response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
         } catch (IOException exception) {
             throw new GameTrackerException("GameTracker did not answer.", 0, null, exception);
         } catch (InterruptedException exception) {

@@ -71,7 +71,28 @@ func TestFindingByAddress(t *testing.T) {
 	if err != nil || server.ID != 2 || c.ServerURL(server) != c.BaseURL+"/server/Play.Example.com:27015" {
 		t.Fatalf("%+v %v", server, err)
 	}
-	if _, err := c.FindServer(context.Background(), "192.0.2.251:27015", "cs16"); !errors.Is(err, ErrNotFound) {
+	if *server.Reputation.Score != 88.4 {
+		t.Fatalf("%+v", server)
+	}
+	for _, wanted := range [][2]string{{"192.0.2.251:27015", "cs16"}, {"192.0.2.2:27015", "cs2"}, {"2", ""}, {" ", ""}, {"../games", ""}} {
+		if _, err := c.FindServer(context.Background(), wanted[0], wanted[1]); !errors.Is(err, ErrNotFound) {
+			t.Fatal(wanted, err)
+		}
+	}
+}
+
+func TestWithoutAToken(t *testing.T) {
+	c := client(t, " ")
+	if games, err := c.Games(context.Background()); err != nil || len(games) != 1 {
+		t.Fatal(games, err)
+	}
+	for address, id := range map[string]int64{"192.0.2.1:27015": 1, "192.0.2.254:27015": 4} {
+		if server, err := c.FindServer(context.Background(), address, ""); err != nil || server.ID != id {
+			t.Fatal(server, err)
+		}
+	}
+	var failure *Error
+	if _, err := c.Servers(context.Background(), Filter{}); !errors.As(err, &failure) || failure.Status != 401 {
 		t.Fatal(err)
 	}
 }
@@ -93,7 +114,7 @@ func TestFailures(t *testing.T) {
 	if _, err := unreachable.Games(context.Background()); err == nil || errors.As(err, &failure) && failure.Status == 0 {
 		t.Fatal(err)
 	}
-	if _, err := client(t, " ").Games(context.Background()); err == nil {
-		t.Fatal("a token is required")
+	if _, err := client(t, "bad").FindServer(context.Background(), "192.0.2.1:27015", ""); !errors.As(err, &failure) || failure.Status != 401 {
+		t.Fatal(err)
 	}
 }

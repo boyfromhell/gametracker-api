@@ -1,6 +1,6 @@
 [package]
 name = "gametracker-api"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Client for the GameTracker.ro API: game servers with their map, players, rank and votes."

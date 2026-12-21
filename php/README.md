@@ -10,11 +10,18 @@ composer require boyfromhell/gametracker-api
 
 ## Start
 
-Log in on [GameTracker.ro](https://www.gametracker.ro), create a token under **Settings > API Tokens** and keep it out of your code and your repository.
-
 ```php
 use GameTracker\Api\GameTracker;
 
+$gametracker = new GameTracker(); // no account needed
+
+$server = $gametracker->findServer('1.2.3.4:27015'); // or its DNS name; null when it is not on GameTracker
+echo "{$server?->name}: {$server?->players}/{$server?->maxPlayers} on {$server?->map}\n";
+```
+
+The lists of servers need a token. Log in on [GameTracker.ro](https://www.gametracker.ro), create one under **Settings > API Tokens** and keep it out of your code and your repository.
+
+```php
 $gametracker = new GameTracker(getenv('GAMETRACKER_TOKEN'));
 
 foreach ($gametracker->servers(game: 'cs16', country: 'RO', online: true) as $server) {
@@ -25,22 +32,22 @@ foreach ($gametracker->servers(game: 'cs16', country: 'RO', online: true) as $se
 ## What it can do
 
 ```php
-$gametracker->games();                                   // every game, with the slug the filters take
+// Without a token:
+$gametracker->games();                                       // every game, with the slug the filters take
+$server = $gametracker->findServer('1.2.3.4:27015');         // by address
+$server = $gametracker->findServer('1.2.3.4:27015', 'cs16'); // only a server of this game
+$server = $gametracker->server(4268);                        // by id
 
+// With a token:
 $page = $gametracker->servers(map: 'de_dust2', perPage: 100, page: 2);
-$page->total;                                            // also page, lastPage and hasMore()
+$page->total;                                                // also page, lastPage and hasMore()
 
 foreach ($gametracker->allServers(game: 'cs2') as $server) {
     // Every server, page after page. Each 100 servers take one request.
 }
-
-$server = $gametracker->findServer('1.2.3.4:27015', 'cs16'); // null when it is not listed
-$server = $gametracker->server(4268);                        // by id, the fast way
 ```
 
-Finding a server by its address reads the whole list of the game, so do it once and keep the `id`.
-
-A server has: `id`, `name`, `address`, `ip`, `dns`, `port`, `online`, `players`, `bots`, `maxPlayers`, `map`, `game`, `countryCode`, `countryName`, `rank`, `votes`, `reputation`, `lastScanAt`, `lastOnlineAt`, `url` (its page on GameTracker), `isFull()` and `raw`, the answer as it came. `reputation` is there only when you ask for a server by its id.
+A server has: `id`, `name`, `address`, `ip`, `dns`, `port`, `online`, `players`, `bots`, `maxPlayers`, `map`, `game`, `countryCode`, `countryName`, `rank`, `votes`, `reputation`, `lastScanAt`, `lastOnlineAt`, `url` (its page on GameTracker), `isFull()` and `raw`, the answer as it came. `reputation` is not in the lists.
 
 ## Limits
 
@@ -65,7 +72,7 @@ They all extend `GameTracker\Api\Exceptions\ApiException`:
 
 ## Laravel
 
-The package registers itself. Put the token in `.env` and in `config/services.php`:
+The package registers itself. If you use the lists, put the token in `.env` and in `config/services.php`:
 
 ```php
 'gametracker' => [
@@ -81,7 +88,7 @@ use Illuminate\Support\Facades\Cache;
 
 Route::get('/servers', function (GameTracker $gametracker) {
     // The raw answer is a plain array, which any cache can keep.
-    return Cache::remember('servers', 60, fn () => $gametracker->server(4268)->raw);
+    return Cache::remember('servers', 60, fn () => $gametracker->findServer('1.2.3.4:27015')?->raw);
 });
 ```
 

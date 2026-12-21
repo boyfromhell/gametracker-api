@@ -8,7 +8,20 @@ It needs Python 3.9 or newer and no other packages.
 pip install gametracker-api
 ```
 
-Create a token on [GameTracker.ro](https://www.gametracker.ro) under **Settings > API Tokens** and keep it out of your repository.
+The games and single servers need no account. For the lists of servers, create a token on [GameTracker.ro](https://www.gametracker.ro) under **Settings > API Tokens** and keep it out of your repository.
+
+```python
+from gametracker_api import GameTracker
+
+gametracker = GameTracker()  # no token
+
+server = gametracker.find_server("1.2.3.4:27015")  # or its DNS name; None when it is not on GameTracker
+if server:
+    print(f"{server.name}: {server.players}/{server.max_players}, {server.url}")
+same = gametracker.server(4268)  # by id
+```
+
+The lists:
 
 ```python
 import os
@@ -22,10 +35,6 @@ for server in gametracker.servers(game="cs16", country="RO", online=True, per_pa
 for server in gametracker.all_servers(game="cs2"):
     ...  # Every server, page after page. Each 100 servers take one request.
 
-found = gametracker.find_server("1.2.3.4:27015", "cs16")  # None when it is not listed
-server = gametracker.server(4268)  # by id, the fast way
-print(server.reputation, server.url)
-
 try:
     gametracker.games()
 except GameTrackerError as error:
@@ -35,7 +44,7 @@ except GameTrackerError as error:
 
 `status` of an error is the HTTP status, or 0 when there was no answer. In a Discord bot, call the client through `asyncio.to_thread`, because it waits for the answer.
 
-The API takes 60 requests per minute from one address and checks a server every 5 or 10 minutes, so keep the answers for at least a minute. Finding a server by its address reads the whole list of the game: do it once and keep the id. The API is described on [gametracker.ro/api](https://www.gametracker.ro/api).
+The API takes 60 requests per minute from one address and checks a server every 5 or 10 minutes, so keep the answers for at least a minute. The API is described on [gametracker.ro/api](https://www.gametracker.ro/api).
 
 ## License
 

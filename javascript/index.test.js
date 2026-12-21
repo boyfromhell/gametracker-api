@@ -29,7 +29,19 @@ test('finding by address', async () => {
   const server = await api.findServer(' play.example.com:27015', 'cs16');
   assert.equal(server.id, 2);
   assert.equal(server.url, `${baseUrl}/server/Play.Example.com:27015`);
-  assert.equal(await api.findServer('192.0.2.251:27015', 'cs16'), null);
+  assert.equal(server.reputation.score, 88.4);
+  for (const [address, game] of [['192.0.2.251:27015', 'cs16'], ['192.0.2.2:27015', 'cs2'], ['2'], [' '], ['../games']]) {
+    assert.equal(await api.findServer(address, game), null);
+  }
+});
+
+test('without a token', async () => {
+  const open = new GameTracker(undefined, { baseUrl });
+  assert.equal((await open.games()).length, 1);
+  assert.equal((await open.findServer('192.0.2.1:27015')).id, 1);
+  assert.equal((await open.findServer('192.0.2.254:27015')).id, 4);
+  await assert.rejects(open.servers(), { status: 401 });
+  await assert.rejects(new GameTracker(' ', { baseUrl }).servers(), { status: 401 });
 });
 
 test('failures', async () => {
@@ -38,5 +50,5 @@ test('failures', async () => {
     await assert.rejects(new GameTracker(token, { baseUrl }).games(), { name: 'GameTrackerError', status, retryAfter });
   }
   await assert.rejects(new GameTracker('good', { baseUrl: 'http://127.0.0.1:1' }).games(), GameTrackerError);
-  assert.throws(() => new GameTracker(' '), TypeError);
+  await assert.rejects(new GameTracker('bad', { baseUrl }).findServer('192.0.2.1:27015'), { status: 401 });
 });

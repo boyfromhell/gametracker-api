@@ -25,7 +25,19 @@ Check("a server that reports little", bare is { Name: "192.0.2.3:27015", Map: nu
 
 var found = await api.FindServerAsync(" play.example.com:27015", "cs16");
 Check("finding by address", found?.Id == 2 && api.GetServerUrl(found) == $"{url}/server/Play.Example.com:27015");
-Check("not finding", await api.FindServerAsync("192.0.2.251:27015", "cs16") is null);
+Check("with its reputation", found?.Reputation?.Score == 88.4);
+foreach (var (address, game) in new (string, string?)[] { ("192.0.2.251:27015", "cs16"), ("192.0.2.2:27015", "cs2"), ("2", null), (" ", null), ("../games", null) })
+{
+    Check($"not finding '{address}'", await api.FindServerAsync(address, game) is null);
+}
+
+var open = new GameTrackerClient(baseUrl: url);
+Check("games without a token", (await open.GetGamesAsync()).Count == 1);
+Check("a server without a token", (await open.FindServerAsync("192.0.2.1:27015"))?.Id == 1);
+Check("a server that moved", (await open.FindServerAsync("192.0.2.254:27015"))?.Id == 4);
+await Fails("lists without a token", () => open.GetServersAsync(), 401);
+await Fails("lists with an empty token", () => Client(" ").GetServersAsync(), 401);
+await Fails("finding with a wrong token", () => Client("bad").FindServerAsync("192.0.2.1:27015"), 401);
 
 await Fails("no such server", () => api.GetServerAsync(999), 404);
 await Fails("wrong token", () => Client("bad").GetGamesAsync(), 401);

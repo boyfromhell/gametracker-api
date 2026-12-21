@@ -7,7 +7,18 @@ cargo add gametracker-api
 cargo add tokio --features macros,rt-multi-thread
 ```
 
-Create a token on [GameTracker.ro](https://www.gametracker.ro) under **Settings > API Tokens** and keep it out of your repository.
+The games and single servers need no account. For the lists of servers, create a token on [GameTracker.ro](https://www.gametracker.ro) under **Settings > API Tokens** and keep it out of your repository.
+
+```rust
+let gametracker = gametracker_api::Client::new("")?; // no token
+
+// Or its DNS name. Give a game like "cs16" to take only a server of that game.
+if let Some(server) = gametracker.find_server("1.2.3.4:27015", "").await? {
+    println!("{}: {}/{}", server.name(), server.players.current, server.players.max);
+}
+```
+
+The lists:
 
 ```rust
 use gametracker_api::{Client, Error, Filter};
@@ -30,9 +41,9 @@ async fn main() -> Result<(), Error> {
 }
 ```
 
-`all_servers` gives every server, `server` one by its id, `find_server` one by its address, and `server_url` its page on GameTracker.
+`all_servers` gives every server, `server` one by its id and `server_url` its page on GameTracker.
 
-The API takes 60 requests per minute from one address and checks a server every 5 or 10 minutes, so keep the answers for at least a minute. Finding a server by its address reads the whole list of the game: do it once and keep the id. The API is described on [gametracker.ro/api](https://www.gametracker.ro/api).
+The API takes 60 requests per minute from one address and checks a server every 5 or 10 minutes, so keep the answers for at least a minute. The API is described on [gametracker.ro/api](https://www.gametracker.ro/api).
 
 ## License
 

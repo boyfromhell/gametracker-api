@@ -51,7 +51,23 @@ class GameTrackerTest {
         Server server = api.findServer(" play.example.com:27015", "cs16").orElseThrow();
         assertEquals(2, server.id());
         assertEquals(URL + "/server/Play.Example.com:27015", api.serverUrl(server));
+        assertEquals(88.4, server.reputation().score());
         assertTrue(api.findServer("192.0.2.251:27015", "cs16").isEmpty());
+        assertTrue(api.findServer("192.0.2.2:27015", "cs2").isEmpty());
+        for (String address : List.of("2", " ", "../games")) {
+            assertTrue(api.findServer(address).isEmpty(), address);
+        }
+    }
+
+    @Test
+    void withoutAToken() {
+        GameTracker open = new GameTracker(null, URL);
+        assertEquals(1, open.games().size());
+        assertEquals(1, open.findServer("192.0.2.1:27015").orElseThrow().id());
+        assertEquals(4, open.findServer("192.0.2.254:27015").orElseThrow().id());
+        assertEquals(401, assertThrows(GameTrackerException.class, () -> open.servers(CS16, 25, 1)).status());
+        GameTracker blank = new GameTracker(" ", URL);
+        assertEquals(401, assertThrows(GameTrackerException.class, () -> blank.servers(CS16, 25, 1)).status());
     }
 
     @Test
@@ -63,7 +79,8 @@ class GameTrackerTest {
         assertEquals(0, failure("good", "http://127.0.0.1:1").status());
         assertEquals(429, failure("limited", URL).status());
         assertEquals(Duration.ofSeconds(7), failure("limited", URL).retryAfter());
-        assertThrows(IllegalArgumentException.class, () -> new GameTracker(" "));
+        GameTracker bad = new GameTracker("bad", URL);
+        assertEquals(401, assertThrows(GameTrackerException.class, () -> bad.findServer("192.0.2.1:27015")).status());
     }
 
     private static GameTrackerException failure(String token, String url) {
