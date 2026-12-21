@@ -4,12 +4,8 @@ A PHP client for the API of [GameTracker.ro](https://www.gametracker.ro): game s
 
 It needs PHP 8.1 or newer with curl, and no other packages.
 
-From your project:
-
 ```bash
-git clone https://github.com/boyfromhell/gametracker-api.git
-composer config repositories.gametracker path ./gametracker-api/php
-composer require boyfromhell/gametracker-api:@dev
+composer require boyfromhell/gametracker-api
 ```
 
 ## Start

@@ -1,0 +1,12 @@
+# What Composer downloads is only the PHP client.
+/.github export-ignore
+/testing export-ignore
+/javascript export-ignore
+/python export-ignore
+/go export-ignore
+/rust export-ignore
+/csharp export-ignore
+/java export-ignore
+/test.sh export-ignore
+/.gitignore export-ignore
+/.gitattributes export-ignore

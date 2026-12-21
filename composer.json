@@ -1,0 +1,39 @@
+{
+    "name": "boyfromhell/gametracker-api",
+    "description": "PHP client for the GameTracker.ro API: game servers with their map, players, rank and votes. Works on its own and in Laravel.",
+    "type": "library",
+    "keywords": [
+        "gametracker",
+        "game-server",
+        "server-status",
+        "api-client",
+        "laravel",
+        "counter-strike",
+        "cs2",
+        "minecraft"
+    ],
+    "homepage": "https://www.gametracker.ro",
+    "license": "MIT",
+    "support": {
+        "docs": "https://www.gametracker.ro/api",
+        "issues": "https://github.com/boyfromhell/gametracker-api/issues",
+        "source": "https://github.com/boyfromhell/gametracker-api"
+    },
+    "require": {
+        "php": ">=8.1",
+        "ext-curl": "*",
+        "ext-json": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "GameTracker\\Api\\": "php/src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "GameTracker\\Api\\Laravel\\GameTrackerServiceProvider"
+            ]
+        }
+    }
+}
