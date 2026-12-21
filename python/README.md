@@ -5,7 +5,7 @@ A Python client for the API of [GameTracker.ro](https://www.gametracker.ro): gam
 It needs Python 3.9 or newer and no other packages.
 
 ```bash
-pip install "git+https://github.com/boyfromhell/gametracker-api.git#subdirectory=python"
+pip install gametracker-api
 ```
 
 Create a token on [GameTracker.ro](https://www.gametracker.ro) under **Settings > API Tokens** and keep it out of your repository.
