@@ -26,10 +26,9 @@ jobs:
       - run: ./test.sh javascript
   python:
     runs-on: ubuntu-latest
+    container: python:3.9
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.9' }
       - run: ./test.sh python
   go:
     runs-on: ubuntu-latest
