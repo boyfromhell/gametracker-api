@@ -1,0 +1,13 @@
+/php/vendor/
+/php/composer.lock
+/php/.phpunit.cache/
+node_modules/
+__pycache__/
+*.egg-info/
+/python/dist/
+/python/build/
+/rust/target/
+/rust/Cargo.lock
+bin/
+obj/
+/java/target/

@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gametracker-api"
+version = "1.0.0"
+description = "Client for the GameTracker.ro API: game servers with their map, players, rank and votes."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+keywords = ["gametracker", "game-server", "server-status", "counter-strike", "cs2", "minecraft", "discord-bot"]
+
+[project.urls]
+Homepage = "https://www.gametracker.ro"
+Documentation = "https://www.gametracker.ro/api"
+Source = "https://github.com/boyfromhell/gametracker-api"
+
+[tool.setuptools]
+packages = ["gametracker_api"]
+
+[tool.setuptools.package-data]
+gametracker_api = ["py.typed"]

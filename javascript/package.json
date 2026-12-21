@@ -1,0 +1,15 @@
+{
+  "name": "gametracker-api",
+  "version": "1.0.0",
+  "description": "Client for the GameTracker.ro API: game servers with their map, players, rank and votes.",
+  "keywords": ["gametracker", "game-server", "server-status", "counter-strike", "cs2", "minecraft", "discord-bot"],
+  "homepage": "https://www.gametracker.ro",
+  "repository": { "type": "git", "url": "git+https://github.com/boyfromhell/gametracker-api.git", "directory": "javascript" },
+  "license": "MIT",
+  "type": "module",
+  "exports": { ".": { "types": "./index.d.ts", "default": "./index.js" } },
+  "types": "./index.d.ts",
+  "files": ["index.js", "index.d.ts"],
+  "engines": { "node": ">=18" },
+  "scripts": { "test": "../test.sh javascript" }
+}

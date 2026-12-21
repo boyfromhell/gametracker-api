@@ -1,0 +1,22 @@
+[package]
+name = "gametracker-api"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Client for the GameTracker.ro API: game servers with their map, players, rank and votes."
+license = "MIT"
+homepage = "https://www.gametracker.ro"
+repository = "https://github.com/boyfromhell/gametracker-api"
+readme = "README.md"
+keywords = ["gametracker", "gameserver", "counter-strike", "minecraft", "api"]
+categories = ["api-bindings", "games"]
+exclude = ["tests"]
+
+[dependencies]
+reqwest = { version = "0.13", features = ["json", "query"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
